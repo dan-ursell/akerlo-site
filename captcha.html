@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Security check</title>
+<style>
+  :root { color-scheme: light dark; --paper: #eceeeb; --ink: #121212; }
+  @media (prefers-color-scheme: dark) { :root { --paper: #121311; --ink: #ecede9; } }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: 16px system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  p { margin: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<!--
+  §0.2 captcha for the apps that cannot run the website's React widget:
+  aklog (Flutter webview_flutter) loads
+    https://<site>/captcha.html?sitekey=<VITE_TURNSTILE_SITE_KEY>
+  and receives the single-use Turnstile token through a JavaScriptChannel named CaptchaChannel,
+  then passes it as captchaToken to signInWithPassword. akmin is React and uses its own widget.
+  The token is NEVER posted to another window (a framing page could farm tokens).
+  An expired or failed check posts the empty string so the app clears its stored token.
+  Only the site key (public by design) travels in the URL; nothing secret is on this page.
+-->
+<div id="box"></div>
+<p id="msg" role="status"></p>
+<script>
+  (function () {
+    var key = new URLSearchParams(location.search).get('sitekey') || '';
+    var msg = document.getElementById('msg');
+    function send(token) {
+      try { if (window.CaptchaChannel) window.CaptchaChannel.postMessage(token); } catch (e) {}
+    }
+    if (window.top !== window.self) { msg.textContent = 'Open this page directly.'; return; }
+    if (!/^[0-9A-Za-z_-]{10,100}$/.test(key)) { msg.textContent = 'Security check is not set up.'; return; }
+    window.onTurnstileLoad = function () {
+      window.turnstile.render('#box', {
+        sitekey: key, action: 'auth',
+        callback: function (t) { msg.textContent = 'Done. You can log in now.'; send(t); },
+        'expired-callback': function () { msg.textContent = 'The check expired. Please do it again.'; send(''); },
+        'error-callback': function () { msg.textContent = 'The security check could not complete. Check the connection and reload.'; send(''); }
+      });
+    };
+    var s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit';
+    s.async = true;
+    s.onerror = function () { msg.textContent = 'The security check could not load. Check the connection and reload.'; };
+    document.head.appendChild(s);
+  })();
+</script>
+</body>
+</html>
